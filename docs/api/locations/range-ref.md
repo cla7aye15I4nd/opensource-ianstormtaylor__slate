@@ -35,6 +35,8 @@ It also returns the current value.
 
 This removes the ref from `Editor.rangeRefs(editor)` and sets `current` to `null`. If an operation removes a node containing either endpoint, the editor releases the ref automatically. Calling `unref()` again returns `null`.
 
+`Transforms.setNodes`, `Transforms.wrapNodes` and `Transforms.unwrapNodes` release their temporary refs even if a plugin throws. Operations already applied remain in the document.
+
 #### `[Symbol.dispose]() => void`
 
 Release the ref by calling `unref()`. This supports `using` declarations in runtimes or build tools with explicit resource management support. Repeated disposal is safe, including after an operation removes the tracked location.

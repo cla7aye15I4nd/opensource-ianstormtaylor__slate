@@ -142,10 +142,12 @@ export const wrapNodes: NodeTransforms['wrapNodes'] = (
         }
       }
 
-      splitAt(end, 'end')
-      splitAt(Range.start(rangeRef.current!), 'start')
-
-      at = rangeRef.unref()!
+      try {
+        splitAt(end, 'end')
+        splitAt(Range.start(rangeRef.current!), 'start')
+      } finally {
+        at = rangeRef.unref()!
+      }
 
       if (options.at == null) {
         Transforms.select(editor, at)

@@ -75,29 +75,32 @@ export const setNodes: NodeTransforms['setNodes'] = (
       }
 
       const rangeRef = Editor.rangeRef(editor, at, { affinity: 'inward' })
-      const end = Range.end(at)
-      const splitMode = mode === 'lowest' ? 'lowest' : 'highest'
-      const splitOptions = { match, mode: splitMode } as const
-      if (voids || !splitBesideVoid(editor, end, 'end', splitOptions)) {
-        const endAtEndOfNode = Editor.isEnd(editor, end, end.path)
-        Transforms.splitNodes(editor, {
-          at: end,
-          ...splitOptions,
-          voids,
-          always: !endAtEndOfNode,
-        })
+      try {
+        const end = Range.end(at)
+        const splitMode = mode === 'lowest' ? 'lowest' : 'highest'
+        const splitOptions = { match, mode: splitMode } as const
+        if (voids || !splitBesideVoid(editor, end, 'end', splitOptions)) {
+          const endAtEndOfNode = Editor.isEnd(editor, end, end.path)
+          Transforms.splitNodes(editor, {
+            at: end,
+            ...splitOptions,
+            voids,
+            always: !endAtEndOfNode,
+          })
+        }
+        const start = Range.start(rangeRef.current!)
+        if (voids || !splitBesideVoid(editor, start, 'start', splitOptions)) {
+          const startAtStartOfNode = Editor.isStart(editor, start, start.path)
+          Transforms.splitNodes(editor, {
+            at: start,
+            ...splitOptions,
+            voids,
+            always: !startAtStartOfNode,
+          })
+        }
+      } finally {
+        at = rangeRef.unref()!
       }
-      const start = Range.start(rangeRef.current!)
-      if (voids || !splitBesideVoid(editor, start, 'start', splitOptions)) {
-        const startAtStartOfNode = Editor.isStart(editor, start, start.path)
-        Transforms.splitNodes(editor, {
-          at: start,
-          ...splitOptions,
-          voids,
-          always: !startAtStartOfNode,
-        })
-      }
-      at = rangeRef.unref()!
 
       if (options.at == null) {
         Transforms.select(editor, at)

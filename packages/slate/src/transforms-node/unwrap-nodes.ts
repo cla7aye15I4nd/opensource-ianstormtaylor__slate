@@ -3,7 +3,7 @@ import { Editor } from '../interfaces/editor'
 import { matchPath } from '../utils/match-path'
 import { Range } from '../interfaces/range'
 import { Transforms } from '../interfaces/transforms'
-import { Location, Node, Path } from '../interfaces'
+import { Location, Node, Path, PathRef } from '../interfaces'
 
 export const unwrapNodes: NodeTransforms['unwrapNodes'] = (
   editor,
@@ -42,19 +42,22 @@ export const unwrapNodes: NodeTransforms['unwrapNodes'] = (
       const splitMode = mode === 'all' ? 'highest' : mode
       const operationCount = editor.operations.length
 
-      Transforms.splitNodes(editor, {
-        at: end,
-        match: inlineMatch,
-        mode: splitMode,
-        voids,
-      })
-      Transforms.splitNodes(editor, {
-        at: start,
-        match: inlineMatch,
-        mode: splitMode,
-        voids,
-      })
-      at = rangeRef.unref()!
+      try {
+        Transforms.splitNodes(editor, {
+          at: end,
+          match: inlineMatch,
+          mode: splitMode,
+          voids,
+        })
+        Transforms.splitNodes(editor, {
+          at: start,
+          match: inlineMatch,
+          mode: splitMode,
+          voids,
+        })
+      } finally {
+        at = rangeRef.unref()!
+      }
 
       if (options.at == null && editor.operations.length > operationCount) {
         Transforms.select(editor, at)
@@ -66,45 +69,45 @@ export const unwrapNodes: NodeTransforms['unwrapNodes'] = (
     }
 
     const rangeRef = Location.isRange(at) ? Editor.rangeRef(editor, at) : null
-    const matches = Editor.nodes(editor, { at, match, mode, voids })
-    const pathRefs = Array.from(
-      matches,
-      ([, p]) => Editor.pathRef(editor, p)
-      // unwrapNode will call liftNode which does not support splitting the node when nested.
-      // If we do not reverse the order and call it from top to the bottom, it will remove all blocks
-      // that wrap target node. So we reverse the order.
-    ).reverse()
-
-    for (const pathRef of pathRefs) {
-      const path = pathRef.unref()!
-      const [node] = Editor.node(editor, path)
-      let range = Editor.range(editor, path)
-
-      if (split && rangeRef) {
-        const selection = rangeRef.current!
-        const intersection = Range.intersection(selection, range)
-        if (!intersection) continue
-        if (
-          Range.isCollapsed(intersection) &&
-          Range.isExpanded(selection) &&
-          Range.isExpanded(range) &&
-          Node.isElement(node) &&
-          Editor.isInline(editor, node)
-        ) {
-          continue
-        }
-        range = intersection
+    const pathRefs: PathRef[] = []
+    try {
+      for (const [, path] of Editor.nodes(editor, { at, match, mode, voids })) {
+        pathRefs.push(Editor.pathRef(editor, path))
       }
 
-      Transforms.liftNodes(editor, {
-        at: range,
-        match: n => !Node.isText(node) && node.children.includes(n),
-        voids,
-      })
-    }
+      // Unwrap nested nodes from the inside out so lifting preserves their parents.
+      for (const pathRef of pathRefs.reverse()) {
+        const path = pathRef.unref()!
+        const [node] = Editor.node(editor, path)
+        let range = Editor.range(editor, path)
 
-    if (rangeRef) {
-      rangeRef.unref()
+        if (split && rangeRef) {
+          const selection = rangeRef.current!
+          const intersection = Range.intersection(selection, range)
+          if (!intersection) continue
+          if (
+            Range.isCollapsed(intersection) &&
+            Range.isExpanded(selection) &&
+            Range.isExpanded(range) &&
+            Node.isElement(node) &&
+            Editor.isInline(editor, node)
+          ) {
+            continue
+          }
+          range = intersection
+        }
+
+        Transforms.liftNodes(editor, {
+          at: range,
+          match: n => !Node.isText(node) && node.children.includes(n),
+          voids,
+        })
+      }
+    } finally {
+      for (const ref of pathRefs) {
+        if (ref.current) ref.unref()
+      }
+      rangeRef?.unref()
     }
   })
 }

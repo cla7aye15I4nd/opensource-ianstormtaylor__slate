@@ -18,13 +18,17 @@ const setup = () => {
 const checkCleanup = (editor: Editor, edit: () => void) => {
   const path = Editor.pathRef(editor, [0])
   const point = Editor.pointRef(editor, Editor.start(editor, []))
+  const range = Editor.rangeRef(editor, Editor.range(editor, []))
   assert.throws(edit, error => error === failure)
   assert.strictEqual(Editor.pathRefs(editor).size, 1)
   assert.strictEqual(Editor.pointRefs(editor).size, 1)
+  assert.strictEqual(Editor.rangeRefs(editor).size, 1)
+  assert(Editor.rangeRefs(editor).has(range))
   assert(Editor.pathRefs(editor).has(path))
   assert(Editor.pointRefs(editor).has(point))
   path.unref()
   point.unref()
+  range.unref()
 }
 
 describe('temporary refs during node and text transforms', () => {
@@ -117,6 +121,45 @@ describe('temporary refs during node and text transforms', () => {
     editor.apply = reject
     checkCleanup(editor, () =>
       Transforms.mergeNodes(editor, { at: Editor.start(editor, [1, 0]) })
+    )
+  })
+
+  it('releases the range when splitting a selection fails', () => {
+    for (const edit of [
+      (e: Editor) => Transforms.setNodes(e, { bold: true }, { split: true }),
+      (e: Editor) => Transforms.wrapNodes(e, block(''), { split: true }),
+      (e: Editor) => Transforms.unwrapNodes(e, { split: true }),
+    ]) {
+      const editor = setup()
+      editor.selection = Editor.range(editor, [0])
+      editor.splitNodes = reject
+      checkCleanup(editor, () => edit(editor))
+    }
+  })
+
+  it('releases partially collected unwrap paths when match throws', () => {
+    const editor = setup()
+    checkCleanup(editor, () =>
+      Transforms.unwrapNodes(editor, {
+        at: Editor.range(editor, []),
+        mode: 'highest',
+        match: (_, path) => {
+          if (path.length === 1 && path[0] === 1) reject()
+          return path.length === 1
+        },
+      })
+    )
+  })
+
+  it('releases unvisited unwrap paths when a lift fails', () => {
+    const editor = setup()
+    editor.children = editor.children.map(child => ({ children: [child] }))
+    editor.apply = reject
+    checkCleanup(editor, () =>
+      Transforms.unwrapNodes(editor, {
+        at: Editor.range(editor, []),
+        mode: 'highest',
+      })
     )
   })
 
